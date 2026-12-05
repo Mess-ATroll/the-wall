@@ -45,6 +45,22 @@ export interface PrivateComment {
   wallDisplayMarker: string;
 }
 
+interface PrivateCommentRow {
+  id: string;
+  brick_id: string;
+  content: string;
+  created_at: string;
+  wall_display_marker: string;
+}
+
+interface PrivateBrickRow {
+  id: string;
+  content: string;
+  category: Category;
+  created_at: string;
+  wall_display_marker: string;
+}
+
 export interface RegenerateWallInviteResult {
   inviteToken: string;
   expiresAt: string | null;
@@ -287,7 +303,17 @@ export async function createReport(
     p_reason: reasonDbValue,
   });
 
-  if (error) throw error;
+  if (error) {
+    if (error.code === "WR429") {
+      throw new Error("You've reached the report limit. Try again in a few minutes.");
+    }
+
+    if (error.code === "WR409") {
+      throw new Error("You've already reported this.");
+    }
+
+    throw error;
+  }
 }
 
 export async function createWall(
@@ -469,7 +495,7 @@ export async function fetchPrivateComments(
 
   if (error) throw error;
 
-  return (data ?? []).map((row: any) => ({
+  return ((data ?? []) as PrivateCommentRow[]).map((row) => ({
     id: row.id,
     brickId: row.brick_id,
     content: row.content,
@@ -560,7 +586,7 @@ export async function fetchPrivateBricks(
 
   if (error) throw error;
 
-  return (data ?? []).map((row: any) => ({
+  return ((data ?? []) as PrivateBrickRow[]).map((row) => ({
     id: row.id,
     content: row.content,
     category: row.category,

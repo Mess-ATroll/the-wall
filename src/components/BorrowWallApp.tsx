@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import Header from "@/components/Header";
 import SkipLink from "@/components/SkipLink";
 import LeaveBrickModal from "@/components/LeaveBrickModal";
@@ -19,7 +20,12 @@ import {
 } from "@/lib/wallApi";
 
 export default function BorrowWallApp() {
-const [inviteToken, setInviteToken] = useState<string | null>(null);
+const pathname = usePathname();
+const prefix = "/borrow/";
+const inviteToken =
+  pathname.startsWith(prefix) && pathname.length > prefix.length
+    ? decodeURIComponent(pathname.slice(prefix.length))
+    : null;
 function getErrorMessage(err: unknown): string {
   if (typeof err === "object" && err !== null && "message" in err && typeof err.message === "string") return err.message;
   if (err instanceof Error) return err.message;
@@ -130,16 +136,6 @@ async function handleSubmitPrivateComment(brickId: string) {
     setLeaveBrickOpen(false);
   }
 
-  useEffect(() => {
-    const path = window.location.pathname;
-    const prefix = "/borrow/";
-    const token =
-      path.startsWith(prefix) && path.length > prefix.length
-        ? decodeURIComponent(path.slice(prefix.length))
-        : null;
-
-    setInviteToken(token);
-  }, []);
 
   useEffect(() => {
     if (!inviteToken) return;
