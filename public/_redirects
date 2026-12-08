@@ -1,2 +1,3 @@
-/borrow/*    /borrow    200
-/*           /index.html   200
+/borrow/manage    /borrow/manage.html    200
+/borrow/*         /borrow               200
+/*               /index.html           200
