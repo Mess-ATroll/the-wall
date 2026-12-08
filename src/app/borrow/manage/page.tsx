@@ -118,7 +118,7 @@ export default function ManageWallPage() {
 
       const normalizedKey = encodeURIComponent(key);
       const privateLink =
-        `${window.location.origin}/borrow/manage#${normalizedKey}`;
+        `${window.location.origin}/borrow/manage.html#${normalizedKey}`;
 
       setManagementLink(privateLink);
 
@@ -126,7 +126,7 @@ export default function ManageWallPage() {
       window.history.replaceState(
         null,
         "",
-        `/borrow/manage#${normalizedKey}`,
+        `/borrow/manage.html#${normalizedKey}`,
       );
 
       // Step 2: Load dashboard data independently.
@@ -248,14 +248,14 @@ export default function ManageWallPage() {
     try {
       const newKey = await rotateWallHostRecoveryKey(wall.wallId);
       const newLink =
-        `${window.location.origin}/borrow/manage#${encodeURIComponent(newKey)}`;
+        `${window.location.origin}/borrow/manage.html#${encodeURIComponent(newKey)}`;
 
       setManagementLink(newLink);
 
       window.history.replaceState(
         null,
         "",
-        `/borrow/manage#${encodeURIComponent(newKey)}`,
+        `/borrow/manage.html#${encodeURIComponent(newKey)}`,
       );
 
       setNotice(
