@@ -9,6 +9,7 @@ import {
   getBrickById,
   setReaction,
   createWall,
+  rotateWallHostRecoveryKey,
   type CreatedWall,
 } from "@/lib/wallApi";
 import { getPostCooldownSecondsRemaining, recordPostSubmitted } from "@/lib/rateLimit";
@@ -208,7 +209,19 @@ export default function WallApp() {
     setIsCreatingWall(false);
   }
 }
+  async function handleRetryRecoveryKey() {
+    if (!createdWall) {
+      throw new Error("No Wall is available for recovery.");
+    }
 
+    const recoveryKey = await rotateWallHostRecoveryKey(createdWall.wallId);
+
+    setCreatedWall((current) =>
+      current
+        ? { ...current, recoveryKey }
+        : current,
+    );
+  }
   function findBrick(id: string): Brick | undefined {
     return bricks.find((b) => b.id === id) ?? (pinnedBrick?.id === id ? pinnedBrick : undefined);
   }
@@ -430,6 +443,7 @@ export default function WallApp() {
             setCreatedWall(null);
           }}
           onSubmit={handleCreateWall}
+          onRetryRecoveryKey={handleRetryRecoveryKey}
           createdWall={createdWall}
           isCreating={isCreatingWall}
         />

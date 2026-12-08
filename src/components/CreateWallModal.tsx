@@ -1,3 +1,4 @@
+
 "use client";
 
 import { FormEvent, useState } from "react";
@@ -11,6 +12,7 @@ interface CreateWallModalProps {
     accessMode: "link" | "code",
     expiresAt: string | null,
   ) => Promise<CreatedWall>;
+  onRetryRecoveryKey: () => Promise<void>;
   createdWall: CreatedWall | null;
   isCreating: boolean;
 }
@@ -18,6 +20,7 @@ interface CreateWallModalProps {
 export default function CreateWallModal({
   onClose,
   onSubmit,
+  onRetryRecoveryKey,
   createdWall,
   isCreating,
 }: CreateWallModalProps) {
@@ -26,6 +29,8 @@ export default function CreateWallModal({
   const [accessMode, setAccessMode] = useState<"link" | "code">("link");
   const [expiresAt, setExpiresAt] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isRetryingKey, setIsRetryingKey] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,6 +66,23 @@ export default function CreateWallModal({
     }
   }
 
+  async function handleRetryRecoveryKey() {
+    setIsRetryingKey(true);
+    setRecoveryError(null);
+
+    try {
+      await onRetryRecoveryKey();
+    } catch (err) {
+      setRecoveryError(
+        err instanceof Error
+          ? err.message
+          : "Couldn't generate a management link. Try again.",
+      );
+    } finally {
+      setIsRetryingKey(false);
+    }
+  }
+
   const inviteLink = createdWall
     ? `${window.location.origin}/borrow/${createdWall.inviteToken}`
     : "";
@@ -89,7 +111,7 @@ export default function CreateWallModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={isCreating}
+            disabled={isCreating || isRetryingKey}
             className="text-xl leading-none text-text-muted hover:text-text"
             aria-label="Close"
           >
@@ -104,7 +126,8 @@ export default function CreateWallModal({
                 WALL BORROWED
               </p>
               <p className="mt-2 text-sm text-text">
-                Share this invite with the people you want in the Wall.
+                Your Wall is ready. Keep your management link private and share only
+                the participant invite.
               </p>
             </div>
 
@@ -113,7 +136,7 @@ export default function CreateWallModal({
                 htmlFor="wall-invite-link"
                 className="mb-1.5 block text-sm font-medium text-text"
               >
-                Invite link
+                Participant invite link
               </label>
               <div className="flex gap-2">
                 <input
@@ -160,126 +183,190 @@ export default function CreateWallModal({
               </div>
             )}
 
+            <div className="rounded-xl border border-border p-4">
+              <p className="font-stamp text-xs tracking-wider text-text-muted">
+                HOST MANAGEMENT
+              </p>
+
+              {createdWall.recoveryKey ? (
+                <>
+                  <p className="mt-2 text-sm text-text">
+                    This private link gives you access to manage your Wall and
+                    moderate its content. Do not share it with participants.
+                  </p>
+
+                  <div className="mt-3 flex gap-2">
+                    <input
+                      id="wall-management-link"
+                      type="text"
+                      value={`${window.location.origin}/borrow/manage#${createdWall.recoveryKey}`}
+                      readOnly
+                      className="min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2.5 text-xs text-text outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyText(
+                          `${window.location.origin}/borrow/manage#${createdWall.recoveryKey}`,
+                        )
+                      }
+                      className="rounded-xl border border-border px-3 py-2.5 text-sm font-medium text-text transition-colors hover:bg-surface-hover"
+                    >
+                      Copy
+                    </button>
+                  </div>
+
+                  <p className="mt-2 text-xs text-text-faint">
+                    Save this link somewhere safe. You will need it to recover
+                    management access.
+                  </p>
+                </>
+              ) : (
+                <div className="mt-2 space-y-3">
+                  <p className="text-sm text-text-muted">
+                    Your Wall was created, but its private management link
+                    could not be generated. Generate one before closing this window.
+                  </p>
+
+                  {recoveryError && (
+                    <p role="alert" className="text-sm text-text">
+                      {recoveryError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleRetryRecoveryKey()}
+                    disabled={isRetryingKey}
+                    className="rounded-full border border-border px-4 py-2 text-sm font-medium text-text hover:bg-surface-hover disabled:opacity-40"
+                  >
+                    {isRetryingKey ? "Generating…" : "Generate management link"}
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={onClose}
-              className="w-full rounded-full bg-text px-5 py-3 text-sm font-medium text-bg transition-opacity hover:opacity-90"
+              disabled={isRetryingKey}
+              className="w-full rounded-full bg-text px-5 py-3 text-sm font-medium text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               Done
             </button>
           </div>
         ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="wall-name"
-              className="mb-1.5 block text-sm font-medium text-text"
-            >
-              Wall name
-            </label>
-            <input
-              id="wall-name"
-              type="text"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={80}
-              placeholder="e.g. Class of 2026"
-              disabled={isCreating}
-              className="w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-base text-text outline-none focus:border-text-muted"
-              autoFocus
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="wall-description"
-              className="mb-1.5 block text-sm font-medium text-text"
-            >
-              Description
-            </label>
-            <textarea
-              id="wall-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={280}
-              rows={3}
-              placeholder="What is this Wall for?"
-              disabled={isCreating}
-              className="w-full resize-none rounded-xl border border-border bg-bg px-3 py-2.5 text-base text-text outline-none focus:border-text-muted"
-            />
-          </div>
-
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-text">
-              Access
-            </legend>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setAccessMode("link")}
-                disabled={isCreating}
-                className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
-                  accessMode === "link"
-                    ? "border-text bg-text text-bg"
-                    : "border-border text-text hover:bg-surface-hover"
-                }`}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="wall-name"
+                className="mb-1.5 block text-sm font-medium text-text"
               >
-                Invite link
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAccessMode("code")}
+                Wall name
+              </label>
+              <input
+                id="wall-name"
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={80}
+                placeholder="e.g. Class of 2026"
                 disabled={isCreating}
-                className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
-                  accessMode === "code"
-                    ? "border-text bg-text text-bg"
-                    : "border-border text-text hover:bg-surface-hover"
-                }`}
-              >
-                Link + code
-              </button>
+                className="w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-base text-text outline-none focus:border-text-muted"
+                autoFocus
+              />
             </div>
 
-            <p className="mt-2 text-xs text-text-faint">
-              {accessMode === "link"
-                ? "Anyone with the private invite link can join."
-                : "Participants need the invite link and access code."}
-            </p>
-          </fieldset>
+            <div>
+              <label
+                htmlFor="wall-description"
+                className="mb-1.5 block text-sm font-medium text-text"
+              >
+                Description
+              </label>
+              <textarea
+                id="wall-description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                maxLength={280}
+                rows={3}
+                placeholder="What is this Wall for?"
+                disabled={isCreating}
+                className="w-full resize-none rounded-xl border border-border bg-bg px-3 py-2.5 text-base text-text outline-none focus:border-text-muted"
+              />
+            </div>
 
-          <div>
-            <label
-              htmlFor="wall-expires"
-              className="mb-1.5 block text-sm font-medium text-text"
-            >
-              Expiry <span className="font-normal text-text-faint">(optional)</span>
-            </label>
-            <input
-              id="wall-expires"
-              type="datetime-local"
-              value={expiresAt}
-              onChange={(event) => setExpiresAt(event.target.value)}
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-text">
+                Access
+              </legend>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAccessMode("link")}
+                  disabled={isCreating}
+                  className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                    accessMode === "link"
+                      ? "border-text bg-text text-bg"
+                      : "border-border text-text hover:bg-surface-hover"
+                  }`}
+                >
+                  Invite link
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAccessMode("code")}
+                  disabled={isCreating}
+                  className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                    accessMode === "code"
+                      ? "border-text bg-text text-bg"
+                      : "border-border text-text hover:bg-surface-hover"
+                  }`}
+                >
+                  Link + code
+                </button>
+              </div>
+
+              <p className="mt-2 text-xs text-text-faint">
+                {accessMode === "link"
+                  ? "Anyone with the private invite link can join."
+                  : "Participants need the invite link and access code."}
+              </p>
+            </fieldset>
+
+            <div>
+              <label
+                htmlFor="wall-expires"
+                className="mb-1.5 block text-sm font-medium text-text"
+              >
+                Expiry <span className="font-normal text-text-faint">(optional)</span>
+              </label>
+              <input
+                id="wall-expires"
+                type="datetime-local"
+                value={expiresAt}
+                onChange={(event) => setExpiresAt(event.target.value)}
+                disabled={isCreating}
+                className="w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-base text-text outline-none focus:border-text-muted"
+              />
+            </div>
+
+            {error && (
+              <p className="rounded-xl border border-border px-3 py-2.5 text-sm text-text">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
               disabled={isCreating}
-              className="w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-base text-text outline-none focus:border-text-muted"
-            />
-          </div>
-
-          {error && (
-            <p className="rounded-xl border border-border px-3 py-2.5 text-sm text-text">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={isCreating}
-            className="w-full rounded-full bg-text px-5 py-3 text-sm font-medium text-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isCreating ? "Borrowing…" : "Borrow the Wall"}
-          </button>
-        </form>
+              className="w-full rounded-full bg-text px-5 py-3 text-sm font-medium text-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isCreating ? "Borrowing…" : "Borrow the Wall"}
+            </button>
+          </form>
         )}
       </div>
     </div>

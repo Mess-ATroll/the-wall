@@ -19,6 +19,7 @@ export interface CreatedWall {
   accessCode: string | null;
   expiresAt: string | null;
   displayMarker: string;
+  recoveryKey: string | null;
 }
 
 export interface JoinedWall {
@@ -316,6 +317,7 @@ export async function createReport(
   }
 }
 
+
 export async function createWall(
   name: string,
   description: string | null,
@@ -338,19 +340,275 @@ export async function createWall(
 
   const row = data?.[0];
 
-if (!row) {
-  throw new Error("Wall creation returned no data");
+  if (!row) {
+    throw new Error("Wall creation returned no data");
+  }
+
+  let recoveryKey: string | null = null;
+
+  try {
+    const { data: keyData, error: keyError } = await supabase.rpc(
+      "issue_wall_host_recovery_key",
+      { p_wall_id: row.wall_id },
+    );
+
+    if (keyError) throw keyError;
+
+    if (typeof keyData === "string" && keyData.length > 0) {
+      recoveryKey = keyData;
+    }
+  } catch {
+    // Wall creation succeeded. Recovery key can be issued later.
+  }
+
+  return {
+    wallId: row.wall_id,
+    inviteToken: row.invite_token,
+    accessCode: row.access_code,
+    expiresAt: row.expires_at,
+    displayMarker: row.display_marker,
+    recoveryKey,
+  };
 }
 
-return {
-  wallId: row.wall_id,
-  inviteToken: row.invite_token,
-  accessCode: row.access_code,
-  expiresAt: row.expires_at,
-  displayMarker: row.display_marker,
-};
 
+export async function rotateWallHostRecoveryKey(
+  wallId: string,
+): Promise<string> {
+  const sessionOk = await ensureAnonymousSession();
+  if (!sessionOk) throw new Error("No active session");
+
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase.rpc(
+    "rotate_wall_host_recovery_key",
+    { p_wall_id: wallId },
+  );
+
+  if (error) throw error;
+
+  if (typeof data !== "string" || data.length === 0) {
+    throw new Error("Recovery link generation returned no key");
+  }
+
+  return data;
 }
+
+
+export interface RecoveredWall {
+  wallId: string;
+  name: string;
+  description: string | null;
+  status: "active" | "closed" | "expired";
+  createdAt: string | null;
+  expiresAt: string | null;
+  closedAt: string | null;
+  retentionDeadline: string | null;
+}
+
+
+export interface HostWallBrick {
+  id: string;
+  content: string;
+  category: string;
+  createdAt: string;
+  status: string;
+  wallDisplayMarker: string;
+  commentCount: number;
+}
+
+export interface HostWallComment {
+  id: string;
+  brickId: string;
+  content: string;
+  createdAt: string;
+  status: string;
+  wallDisplayMarker: string;
+}
+
+export interface WallModerationEvent {
+  id: string;
+  targetType: string;
+  targetId: string;
+  action: string;
+  createdAt: string;
+}
+
+
+export async function recoverWallHostAccess(
+  recoveryKey: string,
+): Promise<RecoveredWall> {
+  const sessionOk = await ensureAnonymousSession();
+  if (!sessionOk) throw new Error("No active session");
+
+  const supabase = getSupabase();
+
+  const { data, error } = await supabase.rpc(
+    "recover_wall_host_access",
+    { p_recovery_key: recoveryKey },
+  );
+
+  if (error) throw error;
+
+  const row = data?.[0];
+
+  if (!row) {
+    throw new Error("Wall recovery returned no data");
+  }
+
+    return {
+    wallId: row.wall_id,
+    name: row.name,
+    description: row.description,
+    status: row.status,
+    createdAt: null,
+    expiresAt: row.expires_at,
+    closedAt: row.closed_at,
+    retentionDeadline: row.retention_deadline,
+  };
+}
+
+export async function fetchHostWallOverview(
+  wallId: string,
+): Promise<RecoveredWall> {
+  const sessionOk = await ensureAnonymousSession();
+  if (!sessionOk) throw new Error("No active session");
+
+  const { data, error } = await getSupabase().rpc(
+    "get_wall_host_overview",
+    { p_wall_id: wallId },
+  );
+
+  if (error) throw error;
+
+  const row = data?.[0];
+  if (!row) throw new Error("Wall overview returned no data");
+
+  return {
+    wallId: row.wall_id,
+    name: row.name,
+    description: row.description,
+    status: row.status,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    closedAt: row.closed_at,
+    retentionDeadline: row.retention_deadline,
+  };
+}
+interface HostWallBrickRow {
+  id: string;
+  content: string;
+  category: string;
+  created_at: string;
+  status: string;
+  wall_display_marker: string;
+  comment_count: number | string;
+}
+export async function fetchHostWallBricks(
+  wallId: string,
+): Promise<HostWallBrick[]> {
+  const sessionOk = await ensureAnonymousSession();
+  if (!sessionOk) throw new Error("No active session");
+
+  const { data, error } = await getSupabase().rpc(
+    "get_wall_host_bricks",
+    { p_wall_id: wallId },
+  );
+
+  if (error) throw error;
+
+  return (data ?? []).map((row: HostWallBrickRow) => ({
+    id: row.id,
+    content: row.content,
+    category: row.category,
+    createdAt: row.created_at,
+    status: row.status,
+    wallDisplayMarker: row.wall_display_marker,
+    commentCount: Number(row.comment_count),
+  }));
+}
+
+export async function fetchHostWallComments(
+  wallId: string,
+): Promise<HostWallComment[]> {
+  const sessionOk = await ensureAnonymousSession();
+  if (!sessionOk) throw new Error("No active session");
+
+  const { data, error } = await getSupabase().rpc(
+    "get_wall_host_comments",
+    { p_wall_id: wallId },
+  );
+
+  if (error) throw error;
+
+  return ((data ?? []) as {
+    id: string;
+    brick_id: string;
+    content: string;
+    created_at: string;
+    status: string;
+    wall_display_marker: string;
+  }[]).map((row) => ({
+    id: row.id,
+    brickId: row.brick_id,
+    content: row.content,
+    createdAt: row.created_at,
+    status: row.status,
+    wallDisplayMarker: row.wall_display_marker,
+  }));
+}
+
+export async function moderateWallContent(
+  wallId: string,
+  targetType: "brick" | "comment",
+  targetId: string,
+  action: "hide" | "restore",
+): Promise<void> {
+  const sessionOk = await ensureAnonymousSession();
+  if (!sessionOk) throw new Error("No active session");
+
+  const { data, error } = await getSupabase().rpc(
+    "moderate_wall_content",
+    {
+      p_wall_id: wallId,
+      p_target_type: targetType,
+      p_target_id: targetId,
+      p_action: action,
+    },
+  );
+
+  if (error) throw error;
+  if (data !== true) throw new Error("Moderation action was not confirmed");
+}
+
+export async function fetchWallModerationEvents(
+  wallId: string,
+): Promise<WallModerationEvent[]> {
+  const sessionOk = await ensureAnonymousSession();
+  if (!sessionOk) throw new Error("No active session");
+
+  const { data, error } = await getSupabase().rpc(
+    "get_wall_moderation_events",
+    { p_wall_id: wallId },
+  );
+
+  if (error) throw error;
+
+  return ((data ?? []) as {
+    id: string;
+    target_type: string;
+    target_id: string;
+    action: string;
+    created_at: string;
+  }[]).map((row) => ({
+    id: row.id,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    action: row.action,
+    createdAt: row.created_at,
+  }));
+}
+
 
 export async function joinWall(
   inviteToken: string,

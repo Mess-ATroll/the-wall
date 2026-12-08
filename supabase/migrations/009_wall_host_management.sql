@@ -13,7 +13,7 @@
 -- Harden the existing anonymous marker helper.
 -- It needs extensions for gen_random_bytes().
 alter function public._next_wall_marker(uuid)
-  set search_path = pg_catalog, public, extensions;
+  set search_path = pg_catalog, extensions;
 
 
 -- ============================================================
@@ -346,6 +346,14 @@ begin
     else
 
       -- Defensive recovery if the creator membership is missing.
+      if (
+        select count(*)
+        from public.wall_members
+        where wall_id = v_wall.id
+      ) >= 100 then
+        raise exception 'Wall is full';
+      end if;
+
       v_marker := public._next_wall_marker(v_wall.id);
 
       insert into public.wall_members (
@@ -890,6 +898,11 @@ begin
 
   if v_wall.status <> 'active' then
     raise exception 'Wall is no longer active';
+  end if;
+
+  if v_wall.expires_at is not null
+     and v_wall.expires_at <= now() then
+    raise exception 'Wall has expired';
   end if;
 
   update public.walls
