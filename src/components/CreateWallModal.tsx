@@ -199,7 +199,7 @@ export default function CreateWallModal({
                     <input
                       id="wall-management-link"
                       type="text"
-                      value={`${window.location.origin}/borrow/manage.html#${createdWall.recoveryKey}`}
+                      value={`${window.location.origin}/manage.html#${createdWall.recoveryKey}`}
                       readOnly
                       className="min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2.5 text-xs text-text outline-none"
                     />
@@ -207,7 +207,7 @@ export default function CreateWallModal({
                       type="button"
                       onClick={() =>
                         copyText(
-                          `${window.location.origin}/borrow/manage.html#${createdWall.recoveryKey}`,
+                          `${window.location.origin}/manage.html#${createdWall.recoveryKey}`,
                         )
                       }
                       className="rounded-xl border border-border px-3 py-2.5 text-sm font-medium text-text transition-colors hover:bg-surface-hover"
